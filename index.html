@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dB-Rechner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="dB-Rechner">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="apple-touch-icon.png">
+<style>
+:root {
+  --bg: #f2f2f7;
+  --panel: #ffffff;
+  --text: #111113;
+  --sub: #6b6b73;
+  --key: #e3e3e8;
+  --keyf: #cfcfd6;
+  --chip: #e3e3e8;
+  --acc: #0a84ff;
+  --accbg: rgba(10, 132, 255, .14);
+  --err: #c0392b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --panel: #1c1c1e;
+    --text: #f2f2f7;
+    --sub: #9a9aa2;
+    --key: #2c2c2e;
+    --keyf: #3a3a3c;
+    --chip: #2c2c2e;
+    --accbg: rgba(10, 132, 255, .22);
+    --err: #ff6b5e;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font-family: ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none;
+  overscroll-behavior: none;
+}
+button { font: inherit; color: inherit; border: 0; touch-action: manipulation; cursor: pointer; }
+
+#app {
+  max-width: 480px; margin: 0 auto;
+  height: 100%; height: 100dvh;
+  display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 8px);
+}
+
+header { display: flex; align-items: center; justify-content: space-between; padding: 10px 4px 6px; }
+#ibtn { width: 90px; text-align: left; background: none; color: var(--acc); font-size: 22px; line-height: 1; padding: 4px 0; }
+header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+#zbtn { width: 90px; text-align: right; background: none; color: var(--acc); font-size: 14px; padding: 6px 0; }
+
+.input { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: right; padding: 0 4px; }
+.expr { flex: 1 1 auto; min-height: 44px; overflow-y: auto; display: flex; flex-direction: column; color: var(--sub); font-size: 18px; line-height: 1.35; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.expr::-webkit-scrollbar { display: none; }
+#expr { margin-top: auto; width: 100%; }
+#expr div { overflow-wrap: anywhere; padding-bottom: 3px; }
+#expr .hl { opacity: .75; }
+#expr .hc { color: var(--text); }
+.line { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; margin: 2px 0 8px; }
+#op { font-size: 30px; font-weight: 500; color: var(--acc); }
+#entry { font-size: 48px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.1; }
+#entry.empty { color: var(--sub); }
+#eunit { font-size: 22px; color: var(--sub); }
+
+.chips { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; position: relative; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 1px 0; }
+.chips::-webkit-scrollbar { display: none; }
+.chips { gap: 5px; }
+.chip { flex: 1 0 auto; text-align: center; font-size: 14px; font-weight: 500; padding: 8px 8px; border-radius: 99px; background: var(--chip); }
+.gain { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid var(--keyf); }
+#gval { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--acc); white-space: nowrap; }
+#gnote { font-size: 12px; line-height: 1.3; color: var(--sub); text-align: right; }
+.chip.on { background: var(--acc); color: #fff; }
+
+.result { background: var(--panel); border-radius: 18px; padding: 12px 14px; margin: 12px 0 10px; }
+.rline { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; min-height: 42px; }
+.eq { font-size: 22px; color: var(--sub); }
+#rval { font-size: 34px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#rmsg { font-size: 15px; color: var(--sub); align-self: center; }
+#rmsg.err { color: var(--err); }
+#runit { font-size: 18px; color: var(--sub); }
+#copy { margin-left: auto; background: none; color: var(--acc); font-size: 15px; padding: 4px 0 4px 8px; align-self: center; }
+
+#keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.k { height: clamp(44px, 6.6dvh, 54px); border-radius: 14px; font-size: 26px; font-weight: 500; background: var(--key); }
+.k:active { opacity: .6; }
+.k.f { background: var(--keyf); }
+.k.o { background: var(--accbg); color: var(--acc); }
+.k.e { background: var(--acc); color: #fff; }
+.k.z { grid-column: span 2; }
+
+dialog { border: 0; border-radius: 18px; padding: 20px; background: var(--panel); color: var(--text); width: min(86vw, 340px); }
+dialog::backdrop { background: rgba(0, 0, 0, .4); }
+dialog h2 { margin: 0 0 12px; font-size: 17px; }
+dialog .row { display: flex; align-items: center; gap: 8px; }
+dialog input { flex: 1; font-size: 20px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--keyf); background: var(--bg); color: var(--text); -webkit-user-select: text; user-select: text; }
+dialog p { margin: 10px 0 16px; font-size: 13px; color: var(--sub); }
+dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--acc); color: #fff; font-size: 16px; font-weight: 600; }
+
+#info { max-height: 84vh; max-height: 84dvh; overflow-y: auto; -webkit-user-select: text; user-select: text; }
+#info h2 { margin: 0 0 4px; font-size: 20px; }
+#info .meta { margin: 0 0 4px; font-size: 14px; line-height: 1.6; color: var(--sub); }
+#info h3 { margin: 18px 0 6px; font-size: 15px; }
+#info ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+#info li { margin-bottom: 4px; }
+#info .f { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; line-height: 1.6; background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+#info .small { margin: 14px 0 16px; font-size: 12px; color: var(--sub); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="ibtn" aria-label="Info zur App">ⓘ</button>
+    <h1>dB-Rechner</h1>
+    <button id="zbtn" aria-label="Impedanz einstellen"></button>
+  </header>
+
+  <section class="input">
+    <div class="expr" id="exprBox"><div id="expr"></div></div>
+    <div class="line">
+      <span id="op"></span>
+      <span id="entry"></span>
+      <span id="eunit"></span>
+    </div>
+    <div class="chips" id="echips" role="group" aria-label="Einheit des Werts"></div>
+  </section>
+
+  <section class="result" aria-live="polite">
+    <div class="rline">
+      <span class="eq">=</span>
+      <span id="rval"></span>
+      <span id="runit"></span>
+      <span id="rmsg"></span>
+      <button id="copy" aria-label="Ergebnis kopieren">Kopieren</button>
+    </div>
+    <div class="chips" id="rchips" role="group" aria-label="Einheit des Ergebnisses"></div>
+    <div class="gain" id="gain">
+      <span id="gval"></span>
+      <span id="gnote">Verstärkung (+) bzw. Dämpfung (−) bezogen auf den Startwert</span>
+    </div>
+  </section>
+
+  <section id="keys">
+    <button class="k f" data-k="C" aria-label="Alles löschen">C</button>
+    <button class="k f" data-k="BS" aria-label="Löschen">⌫</button>
+    <button class="k f" data-k="SIGN" aria-label="Vorzeichen wechseln">±</button>
+    <button class="k o" data-k="div" aria-label="Geteilt">÷</button>
+
+    <button class="k" data-k="7">7</button>
+    <button class="k" data-k="8">8</button>
+    <button class="k" data-k="9">9</button>
+    <button class="k o" data-k="mul" aria-label="Mal">×</button>
+
+    <button class="k" data-k="4">4</button>
+    <button class="k" data-k="5">5</button>
+    <button class="k" data-k="6">6</button>
+    <button class="k o" data-k="sub" aria-label="Minus">−</button>
+
+    <button class="k" data-k="1">1</button>
+    <button class="k" data-k="2">2</button>
+    <button class="k" data-k="3">3</button>
+    <button class="k o" data-k="add" aria-label="Plus">+</button>
+
+    <button class="k z" data-k="0">0</button>
+    <button class="k" data-k="COMMA" aria-label="Komma">,</button>
+    <button class="k e" data-k="EQ" aria-label="Ergebnis übernehmen">=</button>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog">
+    <h2>Impedanz</h2>
+    <div class="row"><input id="zin" inputmode="decimal" autocomplete="off" aria-label="Impedanz in Ohm"><span>Ω</span></div>
+    <p>Wird für dBµV und die Spannung (V eff) verwendet. Standard: 50 Ω.</p>
+    <button class="ok" value="ok">Fertig</button>
+  </form>
+</dialog>
+
+<dialog id="info">
+  <form method="dialog">
+    <h2>dB-Rechner</h2>
+    <p class="meta">Version 0.1 · Stand 21.12.2026<br>Entwickler: Grupe</p>
+
+    <h3>Bedienung</h3>
+    <ul>
+      <li>Startwert eingeben und eine Leistungseinheit wählen.</li>
+      <li>Operation drücken, dann den nächsten Wert mit Einheit eingeben. Das Ergebnis aktualisiert sich sofort.</li>
+      <li><b>+ / − mit Leistung</b> (dBm, dBµV, W, mW, V eff) addiert bzw. subtrahiert linear in Watt.</li>
+      <li><b>+ / − mit dB</b> wirkt als Verstärkung bzw. Dämpfung. <b>× / ÷</b> geht mit dB oder Faktor.</li>
+      <li>Die Ergebnis-Einheit ist frei wählbar. Darunter steht immer die Verstärkung (+) bzw. Dämpfung (−) in dB, bezogen auf den Startwert.</li>
+      <li><b>=</b> übernimmt das Ergebnis als neuen Startwert. Die bisherigen Rechenschritte bleiben sichtbar, und die dB-Anzeige bleibt auf den ursprünglichen Startwert bezogen. <b>⌫</b> löscht schrittweise, <b>C</b> setzt alles zurück.</li>
+      <li><b>Z</b> oben rechts stellt die Impedanz ein (Standard 50 Ω).</li>
+    </ul>
+
+    <h3>Formeln</h3>
+    <div class="f">
+      P = 1 mW · 10^(L[dBm] / 10)<br>
+      L[dBm] = 10 · log10(P / 1 mW)<br>
+      P<sub>aus</sub> = P<sub>ein</sub> · 10^(G[dB] / 10)<br>
+      U = √(P · Z)  bzw.  P = U² / Z<br>
+      L[dBµV] = 20 · log10(U / 1 µV)<br>
+      G[dB] = 10 · log10(P<sub>Ergebnis</sub> / P<sub>Start</sub>)
+    </div>
+    <p class="small">Intern wird immer in Watt gerechnet. Spannungswerte (dBµV, V eff) gelten für die eingestellte Impedanz. Alle Angaben ohne Gewähr.</p>
+
+    <button class="ok" value="ok">Schließen</button>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Einheiten ----------
+  var P = {
+    "dBm":  { to: function (v) { return 1e-3 * Math.pow(10, v / 10); }, from: function (p) { return 10 * Math.log10(p / 1e-3); } },
+    "dBµV": { to: function (v, z) { var u = 1e-6 * Math.pow(10, v / 20); return u * u / z; },
+              from: function (p, z) { return 20 * Math.log10(Math.sqrt(p * z) / 1e-6); } },
+    "W":    { to: function (v) { return v; },        from: function (p) { return p; } },
+    "mW":   { to: function (v) { return v * 1e-3; }, from: function (p) { return p * 1e3; } },
+    "V (eff)": { to: function (v, z) { return v * v / z; }, from: function (p, z) { return Math.sqrt(p * z); } }
+  };
+  // Reihenfolge der Chips: dB (nur relativ), dBm, dBµV, W, mW, V (eff)
+  var POWER = ["dBm", "dBµV", "W", "mW", "V (eff)"];
+  var RESULT_UNITS = POWER.slice();
+  var OPS = { add: "+", sub: "−", mul: "×", div: "÷" };
+
+  function allowed(op) {
+    if (!op) return POWER;               // Startwert ist immer eine Leistung
+    if (op === "add" || op === "sub") return ["dB"].concat(POWER);
+    return ["dB", "Faktor"];
+  }
+
+  // ---------- Zustand ----------
+  var st = { terms: [], pending: null, entry: "", unit: "dBm", runit: "dBm", z: 50, hist: [], ref: null, collapsed: false };
+
+  try {
+    var sz = parseFloat(localStorage.getItem("dbcalc.z"));
+    if (sz > 0) st.z = sz;
+    var sr = localStorage.getItem("dbcalc.runit");
+    if (RESULT_UNITS.indexOf(sr) >= 0) st.runit = sr;
+  } catch (e) { /* Speicher nicht verfügbar – egal */ }
+
+  function save() {
+    try {
+      localStorage.setItem("dbcalc.z", String(st.z));
+      localStorage.setItem("dbcalc.runit", st.runit);
+    } catch (e) { /* ignorieren */ }
+  }
+
+  function validNum(t) { return t !== "" && !isNaN(Number(t)); }
+
+  // ---------- Rechnen ----------
+  function evaluate(terms, z) {
+    var p = 0, p0 = 0;
+    for (var i = 0; i < terms.length; i++) {
+      var t = terms[i];
+      if (!validNum(t.text)) return { ok: false, msg: "Ungültiger Wert" };
+      var v = Number(t.text);
+      if (i === 0) {
+        if (!P[t.unit]) return { ok: false, msg: "Der Startwert braucht eine Leistungseinheit" };
+        p = P[t.unit].to(v, z);
+        p0 = p;
+        continue;
+      }
+      var isP = !!P[t.unit];
+      if (t.op === "add" && isP) p += P[t.unit].to(v, z);
+      else if (t.op === "sub" && isP) p -= P[t.unit].to(v, z);
+      else if ((t.op === "add" || t.op === "mul") && t.unit === "dB") p *= Math.pow(10, v / 10);
+      else if ((t.op === "sub" || t.op === "div") && t.unit === "dB") p *= Math.pow(10, -v / 10);
+      else if (t.op === "mul" && t.unit === "Faktor") p *= v;
+      else if (t.op === "div" && t.unit === "Faktor") {
+        if (v === 0) return { ok: false, msg: "Division durch 0" };
+        p /= v;
+      } else return { ok: false, msg: "Diese Kombination ist nicht möglich" };
+    }
+    if (!(p > 0) || !isFinite(p)) return { ok: false, msg: "Ergebnis ≤ 0 W – kein gültiger Pegel" };
+    return { ok: true, p: p, p0: p0 };
+  }
+
+  function currentTerm() {
+    return validNum(st.entry) ? { op: st.pending, text: st.entry, unit: st.unit } : null;
+  }
+
+  function result() {
+    var all = st.terms.slice();
+    var c = currentTerm();
+    if (c) all.push(c);
+    if (!all.length) return { ok: false, msg: "Ergebnis", neutral: true };
+    return evaluate(all, st.z);
+  }
+
+  function defaultUnit(op) {
+    var a = allowed(op);
+    if (a.indexOf(st.unit) >= 0) return st.unit;
+    if (op === "add" || op === "sub") return st.terms.length ? st.terms[0].unit : "dBm";
+    return "dB";
+  }
+
+  // ---------- Tasten ----------
+  // Nach „=“ steht das Ergebnis als Startwert im Eingabefeld. Wird es direkt bearbeitet,
+  // beginnt eine neue Rechnung (Bezug für dB wird zurückgesetzt).
+  function breakChain(clearEntry) {
+    if (!st.collapsed) return;
+    st.collapsed = false;
+    st.ref = null;
+    if (clearEntry) st.entry = "";
+  }
+
+  function digit(d) {
+    breakChain(true);
+    if (st.entry.length >= 14) return;
+    if (st.entry === "0") st.entry = d;
+    else if (st.entry === "-0") st.entry = "-" + d;
+    else st.entry += d;
+  }
+  function comma() {
+    breakChain(true);
+    if (st.entry.indexOf(".") >= 0) return;
+    if (st.entry === "") st.entry = "0.";
+    else if (st.entry === "-") st.entry = "-0.";
+    else st.entry += ".";
+  }
+  function sign() {
+    breakChain(false);
+    st.entry = st.entry.charAt(0) === "-" ? st.entry.slice(1) : "-" + st.entry;
+  }
+  function apply(op) {
+    var c = currentTerm();
+    if (c) st.terms.push(c);
+    else if (!st.terms.length) return;
+    st.entry = "";
+    st.pending = op;
+    st.collapsed = false;
+    st.unit = defaultUnit(op);
+  }
+  function backspace() {
+    breakChain(false);
+    if (st.entry !== "") { st.entry = st.entry.slice(0, -1); return; }
+    var last = st.terms.pop();
+    if (!last) return;
+    st.pending = last.op;
+    st.entry = last.text;
+    st.unit = last.unit;
+  }
+  function clearAll() {
+    st.terms = []; st.pending = null; st.entry = ""; st.unit = "dBm";
+    st.hist = []; st.ref = null; st.collapsed = false;
+  }
+  function equals() {
+    var r = result();
+    if (!r.ok) return;
+    var all = st.terms.slice();
+    var c = currentTerm();
+    if (c) all.push(c);
+    var u = P[st.runit] ? st.runit : "dBm";
+    var v = P[u].from(r.p, st.z);
+    if (st.ref === null) st.ref = r.p0;       // ersten Startwert als dB-Bezug merken
+    if (all.length > 1) {
+      st.hist.push(all.map(termText).join(" ") + " = " + nf.format(v) + " " + u);
+    }
+    st.terms = []; st.pending = null;
+    st.entry = String(parseFloat(v.toPrecision(10)));
+    st.unit = u;
+    st.collapsed = true;
+  }
+
+  function press(k) {
+    if (/^[0-9]$/.test(k)) digit(k);
+    else if (k === "COMMA") comma();
+    else if (k === "SIGN") sign();
+    else if (k === "BS") backspace();
+    else if (k === "C") clearAll();
+    else if (k === "EQ") equals();
+    else if (OPS[k]) apply(k);
+    render();
+  }
+
+  // ---------- Anzeige ----------
+  var nf = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 6, useGrouping: false });
+  var nfs = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 6, useGrouping: false, signDisplay: "exceptZero" });
+  var el = function (id) { return document.getElementById(id); };
+
+  function termText(t) {
+    var s = "";
+    if (t.op) s += OPS[t.op] + " ";
+    s += t.text.replace(".", ",");
+    if (t.unit !== "Faktor") s += " " + t.unit;
+    return s;
+  }
+
+  function renderChips(box, items, selected, onPick, scroll) {
+    var key = items.join("|");
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = "";
+      items.forEach(function (name) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip";
+        b.textContent = name;
+        b.dataset.name = name;
+        b.addEventListener("click", function () { onPick(name); });
+        box.appendChild(b);
+      });
+    }
+    var sel = null;
+    Array.prototype.forEach.call(box.children, function (b) {
+      var on = b.dataset.name === selected;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      if (on) sel = b;
+    });
+    if (sel && scroll) {
+      box.scrollTo({ left: sel.offsetLeft - box.clientWidth / 2 + sel.clientWidth / 2, behavior: "smooth" });
+    }
+  }
+
+  // Schrift der Rechenschritte verkleinern, bis alles sichtbar ist (min. 11 px), sonst scrollen
+  function fitExpr() {
+    var box = el("exprBox");
+    var fs = 18;
+    box.style.fontSize = fs + "px";
+    while (fs > 11 && box.scrollHeight > box.clientHeight + 1) {
+      fs -= 1;
+      box.style.fontSize = fs + "px";
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  var lastEUnit = null, lastRUnit = null, lastKey = null;
+
+  function render() {
+    el("zbtn").textContent = "Z = " + nf.format(st.z) + " Ω";
+    var ex = el("expr");
+    ex.innerHTML = "";
+    st.hist.forEach(function (h) {
+      var d = document.createElement("div");
+      d.className = "hl"; d.textContent = h;
+      ex.appendChild(d);
+    });
+    if (st.terms.length) {
+      var dc = document.createElement("div");
+      dc.className = "hc"; dc.textContent = st.terms.map(termText).join("   ");
+      ex.appendChild(dc);
+    }
+    fitExpr();
+    el("op").textContent = st.pending ? OPS[st.pending] : "";
+
+    var entry = el("entry");
+    entry.textContent = st.entry === "" ? "0" : st.entry.replace(".", ",");
+    entry.classList.toggle("empty", st.entry === "");
+    entry.style.fontSize = st.entry.length > 11 ? "34px" : st.entry.length > 8 ? "42px" : "48px";
+    el("eunit").textContent = st.unit === "Faktor" ? "" : st.unit;
+
+    var items = allowed(st.pending);
+    var eScroll = lastEUnit !== st.unit || lastKey !== items.join("|");
+    renderChips(el("echips"), items, st.unit, function (n) { st.unit = n; render(); }, eScroll);
+    lastEUnit = st.unit; lastKey = items.join("|");
+
+    var r = result();
+    var rval = el("rval"), runit = el("runit"), rmsg = el("rmsg"), copy = el("copy");
+    var gval = el("gval"), gain = el("gain");
+    if (r.ok) {
+      rval.textContent = nf.format(P[st.runit].from(r.p, st.z));
+      runit.textContent = st.runit;
+      rmsg.textContent = ""; rmsg.className = "";
+      rval.hidden = runit.hidden = copy.hidden = false;
+      var base = st.ref !== null ? st.ref : r.p0;
+      var d = 10 * Math.log10(r.p / base);
+      gval.textContent = nfs.format(Math.abs(d) < 1e-9 ? 0 : d) + " dB";
+      gain.style.visibility = "visible";
+    } else {
+      rval.textContent = ""; runit.textContent = "";
+      rval.hidden = runit.hidden = true;
+      copy.hidden = true;
+      rmsg.textContent = r.msg;
+      rmsg.className = r.neutral ? "" : "err";
+      gain.style.visibility = "hidden";
+    }
+
+    renderChips(el("rchips"), RESULT_UNITS, st.runit,
+      function (n) { st.runit = n; save(); render(); }, lastRUnit !== st.runit);
+    lastRUnit = st.runit;
+  }
+
+  // ---------- Ereignisse ----------
+  el("keys").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b && b.dataset.k) press(b.dataset.k);
+  });
+
+  function copyText(text, done) {
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      document.body.removeChild(ta);
+      done(ok);
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  el("copy").addEventListener("click", function () {
+    var btn = el("copy");
+    copyText(el("rval").textContent, function (ok) {
+      btn.textContent = ok ? "Kopiert" : "Nicht möglich";
+      setTimeout(function () { btn.textContent = "Kopieren"; }, 1400);
+    });
+  });
+
+  var dlg = el("dlg");
+  var info = el("info");
+  el("ibtn").addEventListener("click", function () { if (info.showModal) info.showModal(); });
+  el("zbtn").addEventListener("click", function () {
+    el("zin").value = String(st.z).replace(".", ",");
+    if (dlg.showModal) dlg.showModal();
+    else {
+      var v = parseFloat((prompt("Impedanz in Ω", String(st.z)) || "").replace(",", "."));
+      if (v > 0) { st.z = v; save(); render(); }
+    }
+  });
+  dlg.addEventListener("close", function () {
+    var v = parseFloat(el("zin").value.replace(",", "."));
+    if (v > 0 && isFinite(v)) { st.z = v; save(); }
+    render();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (dlg.open || info.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key, map = { ",": "COMMA", ".": "COMMA", "+": "add", "-": "sub", "*": "mul", "x": "mul",
+                           "/": "div", "Enter": "EQ", "=": "EQ", "Backspace": "BS", "Escape": "C" };
+    if (/^[0-9]$/.test(k)) { press(k); e.preventDefault(); }
+    else if (map[k]) { press(map[k]); e.preventDefault(); }
+  });
+
+  render();
+
+  // Offline-Fähigkeit: nur über HTTPS verfügbar, über HTTP wird das einfach übersprungen
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
