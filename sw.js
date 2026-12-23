@@ -1,6 +1,6 @@
 // Service Worker für den dB-Rechner: speichert die App auf dem Gerät, damit sie auch ohne Netz startet.
 // Voraussetzung: Die Seite wird über HTTPS ausgeliefert (z. B. GitHub Pages).
-const CACHE = "dbcalc-0.1";
+const CACHE = "dbcalc-0.2";
 const FILES = [
   "./",
   "index.html",

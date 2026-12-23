@@ -189,7 +189,7 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
 <dialog id="info">
   <form method="dialog">
     <h2>dB-Rechner</h2>
-    <p class="meta">Version 0.1 · Stand 21.12.2026<br>Entwickler: Grupe</p>
+    <p class="meta">Version 0.2 · Stand 23.12.2026<br>Entwickler: Grupe</p>
 
     <h3>Bedienung</h3>
     <ul>
@@ -211,7 +211,7 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
       L[dBµV] = 20 · log10(U / 1 µV)<br>
       G[dB] = 10 · log10(P<sub>Ergebnis</sub> / P<sub>Start</sub>)
     </div>
-    <p class="small">Intern wird immer in Watt gerechnet. Spannungswerte (dBµV, V eff) gelten für die eingestellte Impedanz. Alle Angaben ohne Gewähr.</p>
+    <p class="small">Intern wird immer in Watt gerechnet, die Anzeige ist auf 3 Nachkommastellen gerundet. Spannungswerte (dBµV, V eff) gelten für die eingestellte Impedanz. Alle Angaben ohne Gewähr.</p>
 
     <button class="ok" value="ok">Schließen</button>
   </form>
@@ -261,6 +261,23 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
   function validNum(t) { return t !== "" && !isNaN(Number(t)); }
 
   // ---------- Rechnen ----------
+  // Rundung auf 14 gültige Stellen: entfernt Gleitkomma-Rauschen (z. B. 1,0000000000000002 W)
+  function clean(x) { return isFinite(x) ? Number(x.toPrecision(14)) : x; }
+
+  // Leistungen addieren/subtrahieren; fast vollständige Auslöschung gilt als exakt 0
+  function addPower(a, b, sign) {
+    var r = a + sign * b;
+    if (Math.abs(r) <= 1e-14 * Math.max(Math.abs(a), Math.abs(b))) return 0;
+    return r;   // nicht nachrunden: das würde bei großem Pegelunterschied Stellen kosten
+  }
+
+  // Wert in die Zieleinheit umrechnen; Pegel unter 0,000001 dB Abstand zu 0 gelten als 0 (Rechenrauschen)
+  function convert(unit, p, z) {
+    var v = P[unit].from(p, z);
+    if ((unit === "dBm" || unit === "dBµV") && Math.abs(v) < 1e-6) v = 0;
+    return v;
+  }
+
   function evaluate(terms, z) {
     var p = 0, p0 = 0;
     for (var i = 0; i < terms.length; i++) {
@@ -269,22 +286,24 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
       var v = Number(t.text);
       if (i === 0) {
         if (!P[t.unit]) return { ok: false, msg: "Der Startwert braucht eine Leistungseinheit" };
-        p = P[t.unit].to(v, z);
+        p = clean(P[t.unit].to(v, z));
         p0 = p;
         continue;
       }
       var isP = !!P[t.unit];
-      if (t.op === "add" && isP) p += P[t.unit].to(v, z);
-      else if (t.op === "sub" && isP) p -= P[t.unit].to(v, z);
-      else if ((t.op === "add" || t.op === "mul") && t.unit === "dB") p *= Math.pow(10, v / 10);
-      else if ((t.op === "sub" || t.op === "div") && t.unit === "dB") p *= Math.pow(10, -v / 10);
-      else if (t.op === "mul" && t.unit === "Faktor") p *= v;
+      if (t.op === "add" && isP) p = addPower(p, clean(P[t.unit].to(v, z)), 1);
+      else if (t.op === "sub" && isP) p = addPower(p, clean(P[t.unit].to(v, z)), -1);
+      else if ((t.op === "add" || t.op === "mul") && t.unit === "dB") p = clean(p * Math.pow(10, v / 10));
+      else if ((t.op === "sub" || t.op === "div") && t.unit === "dB") p = clean(p * Math.pow(10, -v / 10));
+      else if (t.op === "mul" && t.unit === "Faktor") p = clean(p * v);
       else if (t.op === "div" && t.unit === "Faktor") {
         if (v === 0) return { ok: false, msg: "Division durch 0" };
-        p /= v;
+        p = clean(p / v);
       } else return { ok: false, msg: "Diese Kombination ist nicht möglich" };
     }
-    if (!(p > 0) || !isFinite(p)) return { ok: false, msg: "Ergebnis ≤ 0 W – kein gültiger Pegel" };
+    if (!isFinite(p)) return { ok: false, msg: "Ergebnis außerhalb des Zahlenbereichs" };
+    if (p === 0) return { ok: false, msg: "Ergebnis = 0 W – Pegel nicht definiert" };
+    if (p < 0) return { ok: false, msg: "Ergebnis < 0 W – kein gültiger Pegel" };
     return { ok: true, p: p, p0: p0 };
   }
 
@@ -364,10 +383,10 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
     var c = currentTerm();
     if (c) all.push(c);
     var u = P[st.runit] ? st.runit : "dBm";
-    var v = P[u].from(r.p, st.z);
+    var v = convert(u, r.p, st.z);
     if (st.ref === null) st.ref = r.p0;       // ersten Startwert als dB-Bezug merken
     if (all.length > 1) {
-      st.hist.push(all.map(termText).join(" ") + " = " + nf.format(v) + " " + u);
+      st.hist.push(all.map(termText).join(" ") + " = " + fmt(v, false, isLinear(u)) + " " + u);
     }
     st.terms = []; st.pending = null;
     st.entry = String(parseFloat(v.toPrecision(10)));
@@ -387,8 +406,18 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
   }
 
   // ---------- Anzeige ----------
-  var nf = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 6, useGrouping: false });
-  var nfs = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 6, useGrouping: false, signDisplay: "exceptZero" });
+  // Anzeige: höchstens 3 Nachkommastellen (nachgestellte Nullen entfallen)
+  var nf  = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3, useGrouping: false });
+  var nfs = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 3, useGrouping: false, signDisplay: "exceptZero" });
+  var nfg = new Intl.NumberFormat("de-DE", { maximumSignificantDigits: 3, useGrouping: false });
+
+  function isLinear(unit) { return unit !== "dBm" && unit !== "dBµV"; }
+
+  // Sehr kleine lineare Werte (z. B. 0,000256 W) würden sonst zu 0 gerundet: dort 3 gültige Stellen
+  function fmt(x, signed, linear) {
+    if (linear && x !== 0 && Math.abs(x) < 0.0005) return nfg.format(x);
+    return (signed ? nfs : nf).format(x);
+  }
   var el = function (id) { return document.getElementById(id); };
 
   function termText(t) {
@@ -472,13 +501,13 @@ dialog .ok { width: 100%; padding: 12px; border-radius: 12px; background: var(--
     var rval = el("rval"), runit = el("runit"), rmsg = el("rmsg"), copy = el("copy");
     var gval = el("gval"), gain = el("gain");
     if (r.ok) {
-      rval.textContent = nf.format(P[st.runit].from(r.p, st.z));
+      rval.textContent = fmt(convert(st.runit, r.p, st.z), false, isLinear(st.runit));
       runit.textContent = st.runit;
       rmsg.textContent = ""; rmsg.className = "";
       rval.hidden = runit.hidden = copy.hidden = false;
       var base = st.ref !== null ? st.ref : r.p0;
       var d = 10 * Math.log10(r.p / base);
-      gval.textContent = nfs.format(Math.abs(d) < 1e-9 ? 0 : d) + " dB";
+      gval.textContent = fmt(Math.abs(d) < 1e-6 ? 0 : d, true, false) + " dB";
       gain.style.visibility = "visible";
     } else {
       rval.textContent = ""; runit.textContent = "";
